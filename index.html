@@ -5353,5 +5353,258 @@
       }
     });
   </script>
+  <style id="admin-style">
+  /* Visitors (not logged in) cannot see import / save / reset / add / edit / delete controls */
+  body:not([data-admin="1"]) #saveFileBtn,
+  body:not([data-admin="1"]) label:has(input[type="file"]),
+  body:not([data-admin="1"]) button[onclick="confirmResetTree()"],
+  body:not([data-admin="1"]) button[onclick^="confirmDeletePerson"],
+  body:not([data-admin="1"]) button[onclick^="openAddChildForm"],
+  body:not([data-admin="1"]) button[onclick^="quickAddSpouse"],
+  body:not([data-admin="1"]) button[onclick*="isEditMode = true"],
+  body:not([data-admin="1"]) div:has(> button[onclick^="confirmDeletePerson"]) { display: none !important; }
+  body[data-admin="1"] #adminLoginBtn { display: none !important; }
+  body:not([data-admin="1"]) #adminLogoutBtn,
+  body:not([data-admin="1"]) #adminBadge { display: none !important; }
+</style>
+
+<script>
+(function () {
+  /* ---------- CONFIGURATION ---------- */
+  const ADMIN_USER = 'admin';
+  const ADMIN_SALT = 'aattarsathe-kool-v1|';
+  // SHA-256 of  ADMIN_SALT + username + ':' + password
+  const ADMIN_HASH = '3f4aadef173b4cef42bef6efb75ef10642c17f23cdc807ca9109486596e9c8eb';
+  /* To make a new hash: open the page, press F12 -> Console, run
+       adminMakeHash('yourUsername','yourNewPassword')
+     then paste the printed value into ADMIN_HASH (and username into ADMIN_USER). */
+
+  const SESSION_KEY = 'aattarsathe_admin_session';
+
+  /* ---------- SHA-256 (uses browser crypto, with a pure-JS fallback for plain http pages) ---------- */
+  const K = [], H0 = [];
+  (function () {
+    let p = 2, n = 0;
+    while (n < 64) {
+      let ok = true;
+      for (let i = 2; i * i <= p; i++) if (p % i === 0) { ok = false; break; }
+      if (ok) { if (n < 8) H0[n] = (Math.pow(p, .5) % 1) * 4294967296 | 0; K[n] = (Math.pow(p, 1 / 3) % 1) * 4294967296 | 0; n++; }
+      p++;
+    }
+  })();
+  function sha256Fallback(str) {
+    const bytes = new TextEncoder().encode(str), l = bytes.length, bitLen = l * 8, padLen = ((l + 9 + 63) >> 6) << 6;
+    const buf = new Uint8Array(padLen); buf.set(bytes); buf[l] = 0x80;
+    const dv = new DataView(buf.buffer); dv.setUint32(padLen - 4, bitLen >>> 0); dv.setUint32(padLen - 8, Math.floor(bitLen / 4294967296));
+    const h = H0.slice(), w = new Int32Array(64);
+    for (let o = 0; o < padLen; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const a = w[i - 15], b = w[i - 2];
+        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const ch = (e & f) ^ (~e & g); const t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const mj = (a & b) ^ (a & c) ^ (b & c); const t2 = (S0 + mj) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+    }
+    return h.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  async function sha256Hex(str) {
+    try {
+      if (window.crypto && crypto.subtle) {
+        const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (e) { /* use fallback */ }
+    return sha256Fallback(str);
+  }
+  window.adminMakeHash = async function (user, pass) {
+    const hex = await sha256Hex(ADMIN_SALT + user + ':' + pass);
+    console.log('ADMIN_USER = \'' + user + '\';\nADMIN_HASH = \'' + hex + '\';');
+    return hex;
+  };
+
+  /* ---------- ADMIN STATE ---------- */
+  function isAdmin() { return document.body.getAttribute('data-admin') === '1'; }
+  function setAdmin(on) {
+    if (on) {
+      document.body.setAttribute('data-admin', '1');
+      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
+    } else {
+      document.body.removeAttribute('data-admin');
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+    }
+  }
+  function denyToast() {
+    showToast('ही सुविधा फक्त Admin साठी आहे. कृपया Admin लॉगिन करा.', '🔒');
+  }
+
+  /* ---------- GUARDS: even if someone calls these from the console, non-admins are blocked ---------- */
+  ['importDataJSON', 'importExcel', 'importWord', 'confirmResetTree', 'saveUpdatedFile',
+   'confirmDeletePerson', 'openAddChildForm', 'createNewChild', 'saveEditedPerson', 'quickAddSpouse'
+  ].forEach(function (name) {
+    const original = window[name];
+    if (typeof original !== 'function') return;
+    window[name] = function () {
+      if (!isAdmin()) {
+        // reset file inputs so the same file can be re-picked later
+        if (arguments[0] && arguments[0].target && arguments[0].target.type === 'file') arguments[0].target.value = '';
+        if (arguments[0] && arguments[0].preventDefault) arguments[0].preventDefault();
+        denyToast();
+        return;
+      }
+      return original.apply(this, arguments);
+    };
+  });
+
+  // Visitors can open profiles, but never in edit mode.
+  const originalOpenDrawer = window.openPersonDrawer;
+  window.openPersonDrawer = function (personId, editDirectly) {
+    return originalOpenDrawer.call(this, personId, isAdmin() ? editDirectly : false);
+  };
+
+  // Keep the admin-only UI out of the saved HTML file (it is re-created on every page load).
+  const originalBuildHtml = window.buildUpdatedHtml;
+  window.buildUpdatedHtml = function () {
+    const injected = Array.from(document.querySelectorAll('[data-admin-injected]'));
+    const slots = injected.map(n => ({ n: n, p: n.parentNode, next: n.nextSibling }));
+    const flag = document.body.getAttribute('data-admin');
+    slots.forEach(s => s.n.remove());
+    document.body.removeAttribute('data-admin');
+    try { return originalBuildHtml.apply(this, arguments); }
+    finally {
+      slots.reverse().forEach(s => s.p.insertBefore(s.n, s.next));
+      if (flag !== null) document.body.setAttribute('data-admin', flag);
+    }
+  };
+
+  /* ---------- LOGIN MODAL + HEADER BUTTONS ---------- */
+  let failCount = 0, lockedUntil = 0;
+
+  function buildUi() {
+    const modal = document.createElement('div');
+    modal.id = 'adminLoginModal';
+    modal.setAttribute('data-admin-injected', '1');
+    modal.className = 'fixed inset-0 bg-stone-950/60 z-50 hidden items-center justify-center p-4';
+    modal.innerHTML =
+      '<form id="adminLoginForm" class="bg-white rounded-3xl max-w-sm w-full p-6 border-2 border-maroon-800/20 shadow-2xl space-y-4" autocomplete="off">' +
+        '<div><h3 class="font-serifMarathi text-xl font-bold text-maroon-900">🔐 Admin लॉगिन</h3>' +
+        '<p class="text-xs text-stone-500 mt-1">नोंदी जोडणे, हटवणे, संपादित करणे व Import फक्त Admin ला करता येते.</p></div>' +
+        '<div><label class="block text-xs font-bold text-stone-700 mb-1">वापरकर्ता नाव (Username)</label>' +
+        '<input id="adminUserInput" type="text" required class="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-maroon-800 focus:outline-none" /></div>' +
+        '<div><label class="block text-xs font-bold text-stone-700 mb-1">पासवर्ड (Password)</label>' +
+        '<input id="adminPassInput" type="password" required class="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-maroon-800 focus:outline-none" /></div>' +
+        '<p id="adminLoginError" class="text-xs font-semibold text-red-600 hidden"></p>' +
+        '<div class="flex justify-end gap-2.5 pt-1">' +
+          '<button type="button" id="adminCancelBtn" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-semibold cursor-pointer">रद्द करा</button>' +
+          '<button type="submit" class="px-4 py-2 rounded-xl bg-maroon-800 hover:bg-maroon-700 text-white text-sm font-semibold cursor-pointer">लॉगिन</button>' +
+        '</div>' +
+      '</form>';
+    document.body.appendChild(modal);
+
+    const holder = document.querySelector('button[onclick="openHeritageModal()"]');
+    const bar = holder ? holder.parentElement : null;
+    if (bar) {
+      const loginBtn = document.createElement('button');
+      loginBtn.id = 'adminLoginBtn';
+      loginBtn.setAttribute('data-admin-injected', '1');
+      loginBtn.className = 'px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 cursor-pointer';
+      loginBtn.innerHTML = '<span>🔐</span><span>Admin लॉगिन</span>';
+      loginBtn.onclick = openLogin;
+
+      const badge = document.createElement('span');
+      badge.id = 'adminBadge';
+      badge.setAttribute('data-admin-injected', '1');
+      badge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1';
+      badge.textContent = '✔ Admin';
+
+      const logoutBtn = document.createElement('button');
+      logoutBtn.id = 'adminLogoutBtn';
+      logoutBtn.setAttribute('data-admin-injected', '1');
+      logoutBtn.className = 'px-3 py-2 rounded-xl bg-maroon-950/70 hover:bg-maroon-950 text-amber-200/90 border border-amber-400/20 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer';
+      logoutBtn.innerHTML = '<span>🚪</span><span>लॉगआउट</span>';
+      logoutBtn.onclick = logout;
+
+      bar.prepend(logoutBtn);
+      bar.prepend(badge);
+      bar.prepend(loginBtn);
+    }
+
+    document.getElementById('adminCancelBtn').onclick = closeLogin;
+    document.getElementById('adminLoginForm').addEventListener('submit', submitLogin);
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeLogin(); });
+  }
+
+  function openLogin() {
+    const m = document.getElementById('adminLoginModal');
+    m.classList.remove('hidden'); m.classList.add('flex');
+    document.getElementById('adminLoginError').classList.add('hidden');
+    document.getElementById('adminPassInput').value = '';
+    setTimeout(function () { document.getElementById('adminUserInput').focus(); }, 30);
+  }
+  function closeLogin() {
+    const m = document.getElementById('adminLoginModal');
+    m.classList.add('hidden'); m.classList.remove('flex');
+  }
+  function showLoginError(msg) {
+    const el = document.getElementById('adminLoginError');
+    el.textContent = msg; el.classList.remove('hidden');
+  }
+
+  async function submitLogin(e) {
+    e.preventDefault();
+    const now = Date.now();
+    if (now < lockedUntil) {
+      showLoginError('खूप चुकीचे प्रयत्न. ' + Math.ceil((lockedUntil - now) / 1000) + ' सेकंदांनी पुन्हा प्रयत्न करा.');
+      return;
+    }
+    const user = document.getElementById('adminUserInput').value.trim();
+    const pass = document.getElementById('adminPassInput').value;
+    const hex = await sha256Hex(ADMIN_SALT + user + ':' + pass);
+    if (user === ADMIN_USER && hex === ADMIN_HASH) {
+      failCount = 0;
+      setAdmin(true);
+      closeLogin();
+      refreshView();
+      showToast('Admin म्हणून लॉगिन यशस्वी!', '🔓');
+    } else {
+      failCount++;
+      if (failCount >= 5) { lockedUntil = Date.now() + 30000; failCount = 0; }
+      showLoginError('चुकीचे वापरकर्ता नाव किंवा पासवर्ड.');
+    }
+  }
+
+  function logout() {
+    setAdmin(false);
+    closePersonDrawer();
+    refreshView();
+    showToast('लॉगआउट झाले. आता फक्त पाहणे व Export शक्य आहे.', '🚪');
+  }
+
+  function refreshView() {
+    if (typeof currentView !== 'undefined' && currentView === 'list') renderDirectoryList();
+    else renderTree();
+  }
+
+  /* ---------- START ---------- */
+  function init() {
+    buildUi();
+    let was = null;
+    try { was = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
+    if (was === '1') setAdmin(true);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
 </body>
 </html>
