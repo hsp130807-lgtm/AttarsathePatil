@@ -5368,87 +5368,221 @@
   body:not([data-admin="1"]) #adminBadge { display: none !important; }
 </style>
 
+<style id="admin-style">
+  /* The old "save into file" button is no longer needed - data is saved in Supabase */
+  #saveFileBtn { display: none !important; }
+
+  /* Visitors (not logged in) cannot see import / reset / add / edit / delete controls */
+  body:not([data-admin="1"]) label:has(input[type="file"]),
+  body:not([data-admin="1"]) button[onclick="confirmResetTree()"],
+  body:not([data-admin="1"]) button[onclick^="confirmDeletePerson"],
+  body:not([data-admin="1"]) button[onclick^="openAddChildForm"],
+  body:not([data-admin="1"]) button[onclick^="quickAddSpouse"],
+  body:not([data-admin="1"]) button[onclick*="isEditMode = true"],
+  body:not([data-admin="1"]) div:has(> button[onclick^="confirmDeletePerson"]) { display: none !important; }
+  body[data-admin="1"] #adminLoginBtn { display: none !important; }
+  body:not([data-admin="1"]) #adminLogoutBtn,
+  body:not([data-admin="1"]) #adminBadge { display: none !important; }
+</style>
+
 <script>
 (function () {
-  /* ---------- CONFIGURATION ---------- */
-  const ADMIN_USER = 'admin';
-  const ADMIN_SALT = 'aattarsathe-kool-v1|';
-  // SHA-256 of  ADMIN_SALT + username + ':' + password
-  const ADMIN_HASH = '3f4aadef173b4cef42bef6efb75ef10642c17f23cdc807ca9109486596e9c8eb';
-  /* To make a new hash: open the page, press F12 -> Console, run
-       adminMakeHash('yourUsername','yourNewPassword')
-     then paste the printed value into ADMIN_HASH (and username into ADMIN_USER). */
+  'use strict';
 
-  const SESSION_KEY = 'aattarsathe_admin_session';
+  /* ================== 1. CONFIGURATION ================== */
+  const SUPABASE_URL = 'https://exaqgeuedgmzvvhvzbwh.supabase.co';            // e.g. https://abcdxyz.supabase.co
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV4YXFnZXVlZGdtenZ2aHZ6YndoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NTgwNTAsImV4cCI6MjExMTUzNDA1MH0.BAYU5SfgEqVfSC-PsYa9JkUXu1Hj_H4vIusbkz0eLW8';
+  const ADMIN_EMAIL = 'rmspatil@gmail.com';                              // optional: your admin email (only used to decide whether to show admin buttons)
+  const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+  const TABLE = 'kulvrutant';
+  const ROW_ID = 'main';
+  const LOAD_TIMEOUT_MS = 10000;
 
-  /* ---------- SHA-256 (uses browser crypto, with a pure-JS fallback for plain http pages) ---------- */
-  const K = [], H0 = [];
-  (function () {
-    let p = 2, n = 0;
-    while (n < 64) {
-      let ok = true;
-      for (let i = 2; i * i <= p; i++) if (p % i === 0) { ok = false; break; }
-      if (ok) { if (n < 8) H0[n] = (Math.pow(p, .5) % 1) * 4294967296 | 0; K[n] = (Math.pow(p, 1 / 3) % 1) * 4294967296 | 0; n++; }
-      p++;
+  const sbEnabled = !/PASTE/.test(SUPABASE_URL) && !/PASTE/.test(SUPABASE_ANON_KEY);
+
+  /* ================== 2. HELPERS ================== */
+  let sb = null;
+  let remoteReady = false, remoteExists = false, firstData = false, seedOffered = false;
+  let lastRemoteStable = '';
+  let session = null;
+  let queue = Promise.resolve();
+  let fallbackTimer = null, refetchTimer = null;
+
+  function copyInitial() { return JSON.parse(JSON.stringify(INITIAL_FAMILY_DATA)); }
+  function clean(list) { return JSON.parse(JSON.stringify(list)); }
+  function stable(v) {
+    if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+    if (v && typeof v === 'object') {
+      return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + stable(v[k]); }).join(',') + '}';
     }
-  })();
-  function sha256Fallback(str) {
-    const bytes = new TextEncoder().encode(str), l = bytes.length, bitLen = l * 8, padLen = ((l + 9 + 63) >> 6) << 6;
-    const buf = new Uint8Array(padLen); buf.set(bytes); buf[l] = 0x80;
-    const dv = new DataView(buf.buffer); dv.setUint32(padLen - 4, bitLen >>> 0); dv.setUint32(padLen - 8, Math.floor(bitLen / 4294967296));
-    const h = H0.slice(), w = new Int32Array(64);
-    for (let o = 0; o < padLen; o += 64) {
-      for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
-      for (let i = 16; i < 64; i++) {
-        const a = w[i - 15], b = w[i - 2];
-        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
-        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
-        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
-      }
-      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
-      for (let i = 0; i < 64; i++) {
-        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-        const ch = (e & f) ^ (~e & g); const t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
-        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-        const mj = (a & b) ^ (a & c) ^ (b & c); const t2 = (S0 + mj) | 0;
-        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
-      }
-      h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
-      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
-    }
-    return h.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    return JSON.stringify(v === undefined ? null : v);
   }
-  async function sha256Hex(str) {
-    try {
-      if (window.crypto && crypto.subtle) {
-        const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-        return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
-      }
-    } catch (e) { /* use fallback */ }
-    return sha256Fallback(str);
+  function whenReady(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else fn();
   }
-  window.adminMakeHash = async function (user, pass) {
-    const hex = await sha256Hex(ADMIN_SALT + user + ':' + pass);
-    console.log('ADMIN_USER = \'' + user + '\';\nADMIN_HASH = \'' + hex + '\';');
-    return hex;
-  };
-
-  /* ---------- ADMIN STATE ---------- */
   function isAdmin() { return document.body.getAttribute('data-admin') === '1'; }
   function setAdmin(on) {
-    if (on) {
-      document.body.setAttribute('data-admin', '1');
-      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
-    } else {
-      document.body.removeAttribute('data-admin');
-      try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
-    }
+    if (on) document.body.setAttribute('data-admin', '1');
+    else document.body.removeAttribute('data-admin');
   }
-  function denyToast() {
-    showToast('ही सुविधा फक्त Admin साठी आहे. कृपया Admin लॉगिन करा.', '🔒');
+  function denyToast() { showToast('ही सुविधा फक्त Admin साठी आहे. कृपया Admin लॉगिन करा.', '🔒'); }
+
+  function setStatus(text) {
+    let el = document.getElementById('sbStatus');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sbStatus';
+      el.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:45;background:#5C1313;color:#FEF3C7;' +
+        'padding:6px 14px;border-radius:999px;font-size:12px;font-weight:600;box-shadow:0 6px 16px rgba(0,0,0,.25);border:1px solid #D97706';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
   }
 
-  /* ---------- GUARDS: even if someone calls these from the console, non-admins are blocked ---------- */
+  // Hide messages from the old "save to file" logic (they would be wrong now).
+  const originalShowToast = window.showToast;
+  window.showToast = function (message, icon) {
+    if (/^नोंद काढली/.test(String(message))) return;
+    return originalShowToast.call(this, message, icon);
+  };
+
+  /* ================== 3. REPLACE THE OLD STORAGE LOGIC ================== */
+  window.loadFamilyData = function () { familyMembers = sbEnabled ? [] : copyInitial(); };
+  window.saveFamilyData = function () { updateStatsDisplay(); pushChanges(); };
+  window.scheduleFileAutoSave = function () {};
+  window.ensureFileLinked = async function () { return false; };
+  window.restoreLinkedFile = async function () {};
+
+  function refreshView() {
+    if (currentView === 'list') renderDirectoryList(); else renderTree();
+  }
+
+  function applyData(first) {
+    updateStatsDisplay();
+    if (selectedPersonId && !getPersonById(selectedPersonId)) {
+      closePersonDrawer();
+    } else if (selectedPersonId && !isEditMode && !document.querySelector('#drawerBody form')) {
+      renderDrawerContent();
+    }
+    if (currentView === 'list') renderDirectoryList();
+    else {
+      renderTree();
+      if (first) requestAnimationFrame(centerOnRootNode);
+    }
+  }
+
+  function useFallback(message) {
+    clearTimeout(fallbackTimer);
+    if (!firstData) {
+      familyMembers = copyInitial();
+      whenReady(function () { applyData(true); });
+    }
+    setStatus(message);
+    setTimeout(function () { if (!remoteReady) setStatus(''); }, 6000);
+  }
+
+  /* ================== 4. READ FROM SUPABASE ================== */
+  async function fetchRemote() {
+    const res = await sb.from(TABLE).select('members').eq('id', ROW_ID).maybeSingle();
+    if (res.error) throw res.error;
+    return res.data;
+  }
+
+  function onData(row) {
+    remoteReady = true;
+    clearTimeout(fallbackTimer);
+    setStatus('');
+    const members = row && Array.isArray(row.members) ? row.members : null;
+    if (!members || members.length === 0) {
+      remoteExists = false;
+      lastRemoteStable = '';
+      if (!firstData || familyMembers.length === 0) {
+        familyMembers = copyInitial();
+        applyData(true);
+        firstData = true;
+      }
+      maybeOfferSeed();
+      return;
+    }
+    remoteExists = true;
+    lastRemoteStable = stable(members);
+    if (!firstData || stable(clean(familyMembers)) !== lastRemoteStable) {
+      const first = !firstData;
+      familyMembers = members;
+      applyData(first);
+    }
+    firstData = true;
+  }
+
+  async function loadRemote() {
+    try {
+      const row = await fetchRemote();
+      whenReady(function () { onData(row); });
+    } catch (err) {
+      console.error(err);
+      if (!remoteReady) useFallback('डेटाबेस वाचता आला नाही - मूळ माहिती दाखवली आहे');
+    }
+  }
+
+  function scheduleRefetch() {
+    clearTimeout(refetchTimer);
+    refetchTimer = setTimeout(loadRemote, 400);
+  }
+
+  /* ================== 5. WRITE TO SUPABASE (admin only) ================== */
+  function pushChanges() {
+    if (!isAdmin()) return;
+    if (!sbEnabled || !remoteReady || !session) {
+      showToast('डेटाबेसशी जोडणी नाही - बदल कायमचे जतन झाले नाहीत.', '⚠️');
+      return;
+    }
+    queue = queue.then(doPush).catch(function () {});
+  }
+
+  async function doPush() {
+    const data = clean(familyMembers);
+    if (!data.length) return;
+    const s = stable(data);
+    if (s === lastRemoteStable) return;
+    try {
+      const res = await sb.from(TABLE)
+        .upsert({ id: ROW_ID, members: data, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+        .select('id');
+      if (res.error) throw res.error;
+      // Row-level security can silently block an update (0 rows returned, no error).
+      if (!res.data || res.data.length === 0) {
+        const denied = new Error('permission denied'); denied.code = 'rls-denied'; throw denied;
+      }
+      lastRemoteStable = s;
+      remoteExists = true;
+      unsavedFileChanges = false;
+      showToast('Supabase मध्ये कायमचे जतन झाले (' + data.length + ' व्यक्ती).', '☁️');
+    } catch (err) {
+      console.error(err);
+      const code = String((err && (err.code || err.status)) || '');
+      const text = String((err && err.message) || '');
+      let msg = 'बदल जतन करता आले नाहीत. पुन्हा प्रयत्न करा.';
+      if (code === 'rls-denied' || code === '42501' || code === '401' || code === '403' || /row-level security|JWT/i.test(text)) {
+        msg = 'परवानगी नाही - कृपया Admin म्हणून पुन्हा लॉगिन करा (किंवा SQL policy तपासा).';
+      }
+      showToast(msg, '⚠️');
+      loadRemote();   // put the screen back in line with what is really saved
+    }
+  }
+
+  function maybeOfferSeed() {
+    if (seedOffered || !isAdmin() || !remoteReady || remoteExists) return;
+    seedOffered = true;
+    openConfirmModal(
+      'Supabase मध्ये मूळ माहिती अपलोड करायची का?',
+      'डेटाबेस सध्या रिकामा आहे. HTML फाईलमधील मूळ ' + INITIAL_FAMILY_DATA.length + ' नोंदी Supabase मध्ये अपलोड केल्या जातील.',
+      function () { familyMembers = copyInitial(); pushChanges(); applyData(false); }
+    );
+  }
+
+  /* ================== 6. GUARDS (visitors are blocked in the page code too) ================== */
   ['importDataJSON', 'importExcel', 'importWord', 'confirmResetTree', 'saveUpdatedFile',
    'confirmDeletePerson', 'openAddChildForm', 'createNewChild', 'saveEditedPerson', 'quickAddSpouse'
   ].forEach(function (name) {
@@ -5456,9 +5590,9 @@
     if (typeof original !== 'function') return;
     window[name] = function () {
       if (!isAdmin()) {
-        // reset file inputs so the same file can be re-picked later
-        if (arguments[0] && arguments[0].target && arguments[0].target.type === 'file') arguments[0].target.value = '';
-        if (arguments[0] && arguments[0].preventDefault) arguments[0].preventDefault();
+        const a = arguments[0];
+        if (a && a.target && a.target.type === 'file') a.target.value = '';
+        if (a && a.preventDefault) a.preventDefault();
         denyToast();
         return;
       }
@@ -5466,47 +5600,36 @@
     };
   });
 
-  // Visitors can open profiles, but never in edit mode.
+  // Safety: the root ancestor can never be deleted (that would wipe the whole tree).
+  const guardedDelete = window.confirmDeletePerson;
+  window.confirmDeletePerson = function (personId) {
+    const p = getPersonById(personId);
+    if (p && !p.parentId) { showToast('मूळ पुरुषाची नोंद हटवता येत नाही.', '🚫'); return; }
+    return guardedDelete.apply(this, arguments);
+  };
+
   const originalOpenDrawer = window.openPersonDrawer;
   window.openPersonDrawer = function (personId, editDirectly) {
     return originalOpenDrawer.call(this, personId, isAdmin() ? editDirectly : false);
   };
 
-  // Keep the admin-only UI out of the saved HTML file (it is re-created on every page load).
-  const originalBuildHtml = window.buildUpdatedHtml;
-  window.buildUpdatedHtml = function () {
-    const injected = Array.from(document.querySelectorAll('[data-admin-injected]'));
-    const slots = injected.map(n => ({ n: n, p: n.parentNode, next: n.nextSibling }));
-    const flag = document.body.getAttribute('data-admin');
-    slots.forEach(s => s.n.remove());
-    document.body.removeAttribute('data-admin');
-    try { return originalBuildHtml.apply(this, arguments); }
-    finally {
-      slots.reverse().forEach(s => s.p.insertBefore(s.n, s.next));
-      if (flag !== null) document.body.setAttribute('data-admin', flag);
-    }
-  };
-
-  /* ---------- LOGIN MODAL + HEADER BUTTONS ---------- */
-  let failCount = 0, lockedUntil = 0;
-
+  /* ================== 7. LOGIN UI ================== */
   function buildUi() {
     const modal = document.createElement('div');
     modal.id = 'adminLoginModal';
-    modal.setAttribute('data-admin-injected', '1');
     modal.className = 'fixed inset-0 bg-stone-950/60 z-50 hidden items-center justify-center p-4';
     modal.innerHTML =
-      '<form id="adminLoginForm" class="bg-white rounded-3xl max-w-sm w-full p-6 border-2 border-maroon-800/20 shadow-2xl space-y-4" autocomplete="off">' +
+      '<form id="adminLoginForm" class="bg-white rounded-3xl max-w-md w-full p-6 border-2 border-maroon-800/20 shadow-2xl space-y-4" autocomplete="off">' +
         '<div><h3 class="font-serifMarathi text-xl font-bold text-maroon-900">🔐 Admin लॉगिन</h3>' +
         '<p class="text-xs text-stone-500 mt-1">नोंदी जोडणे, हटवणे, संपादित करणे व Import फक्त Admin ला करता येते.</p></div>' +
-        '<div><label class="block text-xs font-bold text-stone-700 mb-1">वापरकर्ता नाव (Username)</label>' +
-        '<input id="adminUserInput" type="text" required class="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-maroon-800 focus:outline-none" /></div>' +
+        '<div><label class="block text-xs font-bold text-stone-700 mb-1">ईमेल (Email)</label>' +
+        '<input id="adminEmailInput" type="email" required class="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-maroon-800 focus:outline-none" /></div>' +
         '<div><label class="block text-xs font-bold text-stone-700 mb-1">पासवर्ड (Password)</label>' +
         '<input id="adminPassInput" type="password" required class="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-maroon-800 focus:outline-none" /></div>' +
         '<p id="adminLoginError" class="text-xs font-semibold text-red-600 hidden"></p>' +
         '<div class="flex justify-end gap-2.5 pt-1">' +
           '<button type="button" id="adminCancelBtn" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-semibold cursor-pointer">रद्द करा</button>' +
-          '<button type="submit" class="px-4 py-2 rounded-xl bg-maroon-800 hover:bg-maroon-700 text-white text-sm font-semibold cursor-pointer">लॉगिन</button>' +
+          '<button type="submit" id="adminSubmitBtn" class="px-4 py-2 rounded-xl bg-maroon-800 hover:bg-maroon-700 text-white text-sm font-semibold cursor-pointer">लॉगिन</button>' +
         '</div>' +
       '</form>';
     document.body.appendChild(modal);
@@ -5516,20 +5639,17 @@
     if (bar) {
       const loginBtn = document.createElement('button');
       loginBtn.id = 'adminLoginBtn';
-      loginBtn.setAttribute('data-admin-injected', '1');
       loginBtn.className = 'px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 cursor-pointer';
       loginBtn.innerHTML = '<span>🔐</span><span>Admin लॉगिन</span>';
       loginBtn.onclick = openLogin;
 
       const badge = document.createElement('span');
       badge.id = 'adminBadge';
-      badge.setAttribute('data-admin-injected', '1');
       badge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1';
       badge.textContent = '✔ Admin';
 
       const logoutBtn = document.createElement('button');
       logoutBtn.id = 'adminLogoutBtn';
-      logoutBtn.setAttribute('data-admin-injected', '1');
       logoutBtn.className = 'px-3 py-2 rounded-xl bg-maroon-950/70 hover:bg-maroon-950 text-amber-200/90 border border-amber-400/20 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer';
       logoutBtn.innerHTML = '<span>🚪</span><span>लॉगआउट</span>';
       logoutBtn.onclick = logout;
@@ -5545,11 +5665,13 @@
   }
 
   function openLogin() {
+    if (!sbEnabled) { showToast('Supabase सेट केलेले नाही (URL व KEY भरा).', '⚠️'); return; }
+    if (!sb) { showToast('कृपया काही सेकंद थांबा - Supabase लोड होत आहे.', '⏳'); return; }
     const m = document.getElementById('adminLoginModal');
     m.classList.remove('hidden'); m.classList.add('flex');
     document.getElementById('adminLoginError').classList.add('hidden');
     document.getElementById('adminPassInput').value = '';
-    setTimeout(function () { document.getElementById('adminUserInput').focus(); }, 30);
+    setTimeout(function () { document.getElementById('adminEmailInput').focus(); }, 30);
   }
   function closeLogin() {
     const m = document.getElementById('adminLoginModal');
@@ -5562,49 +5684,85 @@
 
   async function submitLogin(e) {
     e.preventDefault();
-    const now = Date.now();
-    if (now < lockedUntil) {
-      showLoginError('खूप चुकीचे प्रयत्न. ' + Math.ceil((lockedUntil - now) / 1000) + ' सेकंदांनी पुन्हा प्रयत्न करा.');
-      return;
-    }
-    const user = document.getElementById('adminUserInput').value.trim();
-    const pass = document.getElementById('adminPassInput').value;
-    const hex = await sha256Hex(ADMIN_SALT + user + ':' + pass);
-    if (user === ADMIN_USER && hex === ADMIN_HASH) {
-      failCount = 0;
-      setAdmin(true);
+    const email = document.getElementById('adminEmailInput').value.trim();
+    const password = document.getElementById('adminPassInput').value;
+    const btn = document.getElementById('adminSubmitBtn');
+    btn.disabled = true;
+    try {
+      const res = await sb.auth.signInWithPassword({ email: email, password: password });
+      if (res.error) throw res.error;
       closeLogin();
-      refreshView();
       showToast('Admin म्हणून लॉगिन यशस्वी!', '🔓');
-    } else {
-      failCount++;
-      if (failCount >= 5) { lockedUntil = Date.now() + 30000; failCount = 0; }
-      showLoginError('चुकीचे वापरकर्ता नाव किंवा पासवर्ड.');
+    } catch (err) {
+      const text = String((err && (err.message || err.code)) || '');
+      if (/rate|too many|over_request/i.test(text)) showLoginError('खूप चुकीचे प्रयत्न. थोड्या वेळाने पुन्हा प्रयत्न करा.');
+      else if (/fetch|network/i.test(text)) showLoginError('इंटरनेट जोडणी तपासा.');
+      else showLoginError('चुकीचा ईमेल किंवा पासवर्ड.');
+    } finally {
+      btn.disabled = false;
     }
   }
 
-  function logout() {
-    setAdmin(false);
+  async function logout() {
+    try { await sb.auth.signOut(); } catch (e) { console.error(e); }
     closePersonDrawer();
-    refreshView();
     showToast('लॉगआउट झाले. आता फक्त पाहणे व Export शक्य आहे.', '🚪');
   }
 
-  function refreshView() {
-    if (typeof currentView !== 'undefined' && currentView === 'list') renderDirectoryList();
-    else renderTree();
+  function onSession(s) {
+    session = s || null;
+    const email = session && session.user ? (session.user.email || '') : '';
+    const ok = !!session && (!ADMIN_EMAIL || email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+    setAdmin(ok);
+    whenReady(function () {
+      if (ok) maybeOfferSeed(); else seedOffered = false;
+      if (firstData) refreshView();
+    });
   }
 
-  /* ---------- START ---------- */
+  /* ================== 8. START ================== */
+  async function startSupabase() {
+    try {
+      const mod = await import(SUPABASE_JS);
+      sb = mod.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }  // logout when tab closes
+      });
+
+      sb.auth.onAuthStateChange(function (event, s) { onSession(s); });
+      const cur = await sb.auth.getSession();
+      onSession(cur && cur.data ? cur.data.session : null);
+
+      await loadRemote();
+
+      // Live updates: when the admin saves, other open pages refresh automatically.
+      try {
+        sb.channel('kulvrutant-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, scheduleRefetch)
+          .subscribe();
+      } catch (e) { console.warn('Realtime not available', e); }
+    } catch (err) {
+      console.error(err);
+      useFallback('Supabase लोड झाले नाही - मूळ माहिती दाखवली आहे');
+    }
+  }
+
   function init() {
     buildUi();
-    let was = null;
-    try { was = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
-    if (was === '1') setAdmin(true);
+    if (!sbEnabled) {
+      setStatus('Supabase सेट केलेले नाही - फक्त मूळ माहिती दिसत आहे');
+      setTimeout(function () { setStatus(''); }, 6000);
+      return;
+    }
+    setStatus('माहिती लोड होत आहे…');
+    fallbackTimer = setTimeout(function () {
+      if (!remoteReady) useFallback('ऑफलाइन - मूळ माहिती दाखवली आहे');
+    }, LOAD_TIMEOUT_MS);
+    startSupabase();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
 </script>
+
 </body>
 </html>
