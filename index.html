@@ -299,7 +299,8 @@
       height: auto
     }
 
-    [type=search] {
+    [type=search] 
+    {
       -webkit-appearance: textfield;
       outline-offset: -2px
     }
@@ -6606,7 +6607,7 @@
         const enName = (sp.englishName || '').trim() || devanagariToLatin(sp.name || '').replace(/\s+/g, ' ').trim();
         const enDetails = (sp.englishDetails || '').trim() || (sp.details ? devanagariToLatin(sp.details).replace(/\s+/g, ' ').trim() : '');
         return enDetails ? `${enName} | ${enDetails}` : enName;
-        }).filter(Boolean).join('\n');
+      }).filter(Boolean).join('\n');
     }
 
     function handleSearch(query) {
@@ -8205,6 +8206,31 @@
   </style>
 
   <style id="admin-style">
+    /* Unified Admin Login / Admin Profile / Logout control */
+    #adminAuthBtn { position: fixed !important; top: 16px !important; right: 20px !important; left: auto !important; z-index: 60 !important; margin: 0 !important; width: 130px !important; height: 50px !important; min-width: 48px !important; padding: 0 !important; border-radius: 15px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; overflow: hidden !important; }
+    #adminProfilePanel { position: fixed; top: 74px; right: 20px; z-index: 70; width: min(290px, calc(100vw - 24px)); background: #fffdf7; color: #292524; border: 1px solid rgba(120,53,15,.25); border-radius: 18px; box-shadow: 0 18px 45px rgba(0,0,0,.22); padding: 16px; }
+    #adminProfilePanel[hidden] { display: none !important; }
+    @media (max-width: 640px) { #adminProfilePanel { top: 62px; right: 10px; }
+    #adminLoginBtn, #adminLogoutBtn, #adminBadge { display: none !important; }
+    @media (max-width: 640px) { #adminAuthBtn { top: 10px !important; right: 10px !important; width: 44px !important; height: 44px !important; min-width: 44px !important; } }
+
+    /* Keep the Admin Login button in the page's top-right corner */
+    body:not([data-admin="1"]) #adminLoginBtn {
+      position: fixed !important;
+      top: 16px !important;
+      right: 20px !important;
+      left: auto !important;
+      z-index: 60 !important;
+      margin: 0 !important;
+    }
+
+    @media (max-width: 640px) {
+      body:not([data-admin="1"]) #adminLoginBtn {
+        top: 10px !important;
+        right: 10px !important;
+      }
+    }
+
     /* The old "save into file" button is no longer needed - data is saved in Supabase */
     #saveFileBtn {
       display: none !important;
@@ -8483,31 +8509,71 @@
         const holder = document.querySelector('button[onclick="openHeritageModal()"]');
         const bar = holder ? holder.parentElement : null;
         if (bar) {
-          const loginBtn = document.createElement('button');
-          loginBtn.id = 'adminLoginBtn';
-          loginBtn.className = 'px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 cursor-pointer';
-          loginBtn.innerHTML = '<span>🔐</span><span>Admin लॉगिन</span>';
-          loginBtn.onclick = openLogin;
-
-          const badge = document.createElement('span');
-          badge.id = 'adminBadge';
-          badge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1';
-          badge.textContent = '✔ Admin';
-
-          const logoutBtn = document.createElement('button');
-          logoutBtn.id = 'adminLogoutBtn';
-          logoutBtn.className = 'px-3 py-2 rounded-xl bg-maroon-950/70 hover:bg-maroon-950 text-amber-200/90 border border-amber-400/20 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer';
-          logoutBtn.innerHTML = '<span>🚪</span><span>लॉगआउट</span>';
-          logoutBtn.onclick = logout;
-
-          bar.prepend(logoutBtn);
-          bar.prepend(badge);
-          bar.prepend(loginBtn);
+          const authBtn = document.createElement('button');
+          authBtn.id = 'adminAuthBtn';
+          authBtn.className = 'fixed top-4 right-5 z-[60] px-4 py-2.5 rounded-2xl bg-maroon-950/90 hover:bg-maroon-950 text-amber-100 border border-amber-300/40 shadow-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 cursor-pointer';
+          authBtn.type = 'button';
+          authBtn.onclick = function () { if (isAdmin()) toggleProfilePanel(); else openLogin(); };
+          bar.prepend(authBtn);
+          const profilePanel = document.createElement('div');
+          profilePanel.id = 'adminProfilePanel';
+          profilePanel.hidden = true;
+          profilePanel.innerHTML = `
+            <div class="flex items-center gap-3 mb-3">
+              <div id="adminProfileAvatar" class="w-11 h-11 rounded-full bg-amber-300 text-maroon-950 flex items-center justify-center font-extrabold text-lg">A</div>
+              <div class="min-w-0"><div class="font-bold text-sm text-stone-900">Admin Profile</div><div class="text-xs text-stone-500">Signed in</div></div>
+            </div>
+            <div class="rounded-xl bg-stone-100 px-3 py-2 mb-3">
+              <div class="text-[10px] uppercase tracking-wide text-stone-500 font-bold">Email</div>
+              <div id="adminProfileEmail" class="text-sm font-semibold text-stone-800 break-all"></div>
+              <div class="text-xs text-emerald-700 font-semibold mt-1">● Administrator</div>
+            </div>
+            <button type="button" id="adminProfileLogoutBtn" class="w-full rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold py-2.5">↪ Logout</button>`;
+          document.body.appendChild(profilePanel);
+          document.getElementById('adminProfileLogoutBtn').onclick = function () { closeProfilePanel(); logout(); };
+          document.addEventListener('click', function (e) {
+            if (!profilePanel.hidden && !profilePanel.contains(e.target) && e.target !== authBtn && !authBtn.contains(e.target)) closeProfilePanel();
+          });
+          document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeProfilePanel(); });
+          updateAuthButton();
         }
 
         document.getElementById('adminCancelBtn').onclick = closeLogin;
         document.getElementById('adminLoginForm').addEventListener('submit', submitLogin);
         modal.addEventListener('click', function (e) { if (e.target === modal) closeLogin(); });
+      }
+
+      function toggleProfilePanel() {
+        const panel = document.getElementById('adminProfilePanel');
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) updateAuthButton();
+      }
+      function closeProfilePanel() {
+        const panel = document.getElementById('adminProfilePanel');
+        if (panel) panel.hidden = true;
+      }
+
+      function updateAuthButton() {
+        const btn = document.getElementById('adminAuthBtn');
+        if (!btn) return;
+        const user = session && session.user ? session.user : null;
+        const email = user && user.email ? user.email : 'Admin';
+        if (isAdmin()) {
+          const initial = email.charAt(0).toUpperCase();
+          btn.innerHTML = '<span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-300 text-maroon-950 font-extrabold text-base shadow-inner">' + initial + '</span>';
+          btn.title = 'View admin profile';
+          btn.setAttribute('aria-label', 'View admin profile');
+          const emailEl = document.getElementById('adminProfileEmail');
+          const avatarEl = document.getElementById('adminProfileAvatar');
+          if (emailEl) emailEl.textContent = email;
+          if (avatarEl) avatarEl.textContent = initial;
+        } else {
+          closeProfilePanel();
+          btn.innerHTML = '<span class="inline-flex items-center justify-center w-10 h-10  text-lg">🔐Admin</span>';
+          btn.title = 'Admin Login';
+          btn.setAttribute('aria-label', 'Admin login');
+        }
       }
 
       function openLogin() {
@@ -8560,6 +8626,7 @@
         const email = session && session.user ? (session.user.email || '') : '';
         const ok = !!session && (!ADMIN_EMAIL || email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
         setAdmin(ok);
+        updateAuthButton();
         whenReady(function () {
           if (ok) maybeOfferSeed(); else seedOffered = false;
           if (firstData) refreshView();
