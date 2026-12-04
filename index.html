@@ -299,8 +299,7 @@
       height: auto
     }
 
-    [type=search] 
-    {
+    [type=search] {
       -webkit-appearance: textfield;
       outline-offset: -2px
     }
@@ -2075,7 +2074,27 @@
   <style id="tree-view-fix">
     #treeViewport {
       position: absolute !important;
-      inset: 0
+      inset: 0;
+      overflow: hidden !important;
+      touch-action: none !important;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      cursor: grab;
+    }
+
+    #treeViewport:active {
+      cursor: grabbing;
+    }
+
+    #treeTransformLayer {
+      transform-origin: top left;
+      will-change: transform;
+    }
+
+    #treeNodesLayer,
+    #treeConnectorsSvg {
+      user-select: none;
+      -webkit-user-select: none;
     }
   </style>
   <style>
@@ -6244,46 +6263,65 @@
         applyTransform();
       }, { passive: false });
 
-      // Touch drag & pinch
+      // Mobile: one-finger pan and two-finger pinch zoom (anchored at pinch midpoint).
       let touchStart = null;
-      let initialPinchDist = null;
-      let initialPinchScale = 1;
+      let pinchStart = null;
+      const touchPoint = (touches) => {
+        const a = touches[0], b = touches[1];
+        return {
+          x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+          distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+        };
+      };
 
       viewport.addEventListener('touchstart', (e) => {
         if (e.touches.length === 1) {
+          pinchStart = null;
           hasMovedDuringDrag = false;
-          touchStart = {
-            x: e.touches[0].clientX - transform.x,
-            y: e.touches[0].clientY - transform.y
-          };
+          touchStart = { x: e.touches[0].clientX - transform.x, y: e.touches[0].clientY - transform.y };
         } else if (e.touches.length === 2) {
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          initialPinchDist = Math.hypot(dx, dy);
-          initialPinchScale = transform.scale;
+          e.preventDefault();
+          touchStart = null;
+          const rect = viewport.getBoundingClientRect();
+          const pt = touchPoint(e.touches);
+          pinchStart = {
+            distance: Math.max(1, pt.distance), scale: transform.scale,
+            x: transform.x, y: transform.y, centerX: pt.x - rect.left, centerY: pt.y - rect.top
+          };
         }
-      }, { passive: true });
+      }, { passive: false });
 
       viewport.addEventListener('touchmove', (e) => {
-        if (touchStart && e.touches.length === 1) {
-          hasMovedDuringDrag = true;
-          transform.x = e.touches[0].clientX - touchStart.x;
-          transform.y = e.touches[0].clientY - touchStart.y;
+        if (e.touches.length === 1 && touchStart) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - touchStart.x;
+          const dy = e.touches[0].clientY - touchStart.y;
+          if (Math.abs(dx - transform.x) > 2 || Math.abs(dy - transform.y) > 2) hasMovedDuringDrag = true;
+          transform.x = dx;
+          transform.y = dy;
           applyTransform();
-        } else if (e.touches.length === 2 && initialPinchDist) {
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          const dist = Math.hypot(dx, dy);
-          transform.scale = Math.min(1.8, Math.max(0.18, initialPinchScale * (dist / initialPinchDist)));
+        } else if (e.touches.length === 2 && pinchStart) {
+          e.preventDefault();
+          const rect = viewport.getBoundingClientRect();
+          const pt = touchPoint(e.touches);
+          const nextScale = Math.min(3, Math.max(0.12, pinchStart.scale * (pt.distance / pinchStart.distance)));
+          const ratio = nextScale / pinchStart.scale;
+          const cx = pt.x - rect.left, cy = pt.y - rect.top;
+          transform.x = cx - (pinchStart.centerX - pinchStart.x) * ratio;
+          transform.y = cy - (pinchStart.centerY - pinchStart.y) * ratio;
+          transform.scale = nextScale;
+          hasMovedDuringDrag = true;
           applyTransform();
         }
-      }, { passive: true });
+      }, { passive: false });
 
-      viewport.addEventListener('touchend', () => {
+      const finishTouch = () => {
         touchStart = null;
-        initialPinchDist = null;
-        setTimeout(() => { hasMovedDuringDrag = false; }, 30);
-      });
+        pinchStart = null;
+        setTimeout(() => { hasMovedDuringDrag = false; }, 120);
+      };
+      viewport.addEventListener('touchend', finishTouch, { passive: true });
+      viewport.addEventListener('touchcancel', finishTouch, { passive: true });
     }
 
     /*************************************************************************
@@ -8207,54 +8245,102 @@
 
   <style id="admin-style">
     /* Unified Admin Login / Admin Profile / Logout control */
-    #adminAuthBtn { position: fixed !important; top: 16px !important; right: 20px !important; left: auto !important; z-index: 60 !important; margin: 0 !important; width: 130px !important; height: 50px !important; min-width: 48px !important; padding: 0 !important; border-radius: 15px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; overflow: hidden !important; }
-    #adminProfilePanel { position: fixed; top: 74px; right: 20px; z-index: 70; width: min(290px, calc(100vw - 24px)); background: #fffdf7; color: #292524; border: 1px solid rgba(120,53,15,.25); border-radius: 18px; box-shadow: 0 18px 45px rgba(0,0,0,.22); padding: 16px; }
-    #adminProfilePanel[hidden] { display: none !important; }
-    @media (max-width: 640px) { #adminProfilePanel { top: 62px; right: 10px; }
-    #adminLoginBtn, #adminLogoutBtn, #adminBadge { display: none !important; }
-    @media (max-width: 640px) { #adminAuthBtn { top: 10px !important; right: 10px !important; width: 44px !important; height: 44px !important; min-width: 44px !important; } }
-
-    /* Keep the Admin Login button in the page's top-right corner */
-    body:not([data-admin="1"]) #adminLoginBtn {
+    #adminAuthBtn {
       position: fixed !important;
       top: 16px !important;
       right: 20px !important;
       left: auto !important;
-      z-index: 60 !important;
       margin: 0 !important;
+      width: 100px !important;
+      height: 48px !important;
+      padding: 0 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      overflow: hidden !important;
+    }
+
+    #adminProfilePanel {
+      position: fixed;
+      top: 74px;
+      right: 20px;
+      z-index: 70;
+      width: min(290px, calc(100vw - 24px));
+      background: #fffdf7;
+      color: #292524;
+      border: 1px solid rgba(120, 53, 15, .25);
+      border-radius: 18px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, .22);
+      padding: 16px;
+    }
+
+    #adminProfilePanel[hidden] {
+      display: none !important;
     }
 
     @media (max-width: 640px) {
-      body:not([data-admin="1"]) #adminLoginBtn {
-        top: 10px !important;
-        right: 10px !important;
+      #adminProfilePanel {
+        top: 62px;
+        right: 10px;
       }
-    }
 
-    /* The old "save into file" button is no longer needed - data is saved in Supabase */
-    #saveFileBtn {
-      display: none !important;
-    }
+      #adminLoginBtn,
+      #adminLogoutBtn,
+      #adminBadge {
+        display: none !important;
+      }
 
-    /* Visitors (not logged in) cannot see import / reset / add / edit / delete controls */
-    body:not([data-admin="1"]) label:has(input[type="file"]),
-    body:not([data-admin="1"]) button[onclick="confirmResetTree()"],
-    body:not([data-admin="1"]) button[onclick^="confirmDeletePerson"],
-    body:not([data-admin="1"]) button[onclick^="openAddChildForm"],
-    body:not([data-admin="1"]) button[onclick^="quickAddSpouse"],
-    body:not([data-admin="1"]) button[onclick*="isEditMode = true"],
-    body:not([data-admin="1"]) div:has(> button[onclick^="confirmDeletePerson"]) {
-      display: none !important;
-    }
+      @media (max-width: 640px) {
+        #adminAuthBtn {
+          top: 10px !important;
+          right: 10px !important;
+          width: 44px !important;
+          height: 44px !important;
+          min-width: 44px !important;
+        }
+      }
 
-    body[data-admin="1"] #adminLoginBtn {
-      display: none !important;
-    }
+      /* Keep the Admin Login button in the page's top-right corner */
+      body:not([data-admin="1"]) #adminLoginBtn {
+        position: fixed !important;
+        top: 16px !important;
+        right: 20px !important;
+        left: auto !important;
+        z-index: 60 !important;
+        margin: 0 !important;
+      }
 
-    body:not([data-admin="1"]) #adminLogoutBtn,
-    body:not([data-admin="1"]) #adminBadge {
-      display: none !important;
-    }
+      @media (max-width: 640px) {
+        body:not([data-admin="1"]) #adminLoginBtn {
+          top: 10px !important;
+          right: 10px !important;
+        }
+      }
+
+      /* The old "save into file" button is no longer needed - data is saved in Supabase */
+      #saveFileBtn {
+        display: none !important;
+      }
+
+      /* Visitors (not logged in) cannot see import / reset / add / edit / delete controls */
+      body:not([data-admin="1"]) label:has(input[type="file"]),
+      body:not([data-admin="1"]) button[onclick="confirmResetTree()"],
+      body:not([data-admin="1"]) button[onclick^="confirmDeletePerson"],
+      body:not([data-admin="1"]) button[onclick^="openAddChildForm"],
+      body:not([data-admin="1"]) button[onclick^="quickAddSpouse"],
+      body:not([data-admin="1"]) button[onclick*="isEditMode = true"],
+      body:not([data-admin="1"]) div:has(> button[onclick^="confirmDeletePerson"]) {
+        display: none !important;
+      }
+
+      body[data-admin="1"] #adminLoginBtn {
+        display: none !important;
+      }
+
+      body:not([data-admin="1"]) #adminLogoutBtn,
+      body:not([data-admin="1"]) #adminBadge {
+        display: none !important;
+      }
   </style>
 
   <script>
@@ -8570,7 +8656,7 @@
           if (avatarEl) avatarEl.textContent = initial;
         } else {
           closeProfilePanel();
-          btn.innerHTML = '<span class="inline-flex items-center justify-center w-10 h-10  text-lg">🔐Admin</span>';
+          btn.innerHTML = '<span class="inline-flex items-center justify-center w-10 h-10 rounded-full text-lg">Admin</span>';
           btn.title = 'Admin Login';
           btn.setAttribute('aria-label', 'Admin login');
         }
