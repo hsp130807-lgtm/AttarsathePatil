@@ -2254,99 +2254,61 @@
 
 <body class="min-h-screen flex flex-col selection:bg-saffron-100 selection:text-maroon-900">
 
-  <!-- Top Royal Heritage Header -->
-  <header class="royal-pattern text-amber-50 border-b-4 border-saffron-600 shadow-lg relative z-30">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 sm:py-4">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <!-- Brand / Title -->
-        <div class="flex items-start sm:items-center gap-3">
-          <div
-            class="w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-saffron-500 to-amber-700 p-0.5 shadow-md shrink-0 flex items-center justify-center">
-            <div
-              class="w-full h-full bg-maroon-950 rounded-[14px] flex items-center justify-center text-xl sm:text-2xl">
-              👑
-            </div>
-          </div>
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span
-                class="text-[11px] sm:text-xs font-semibold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-saffron-600/30 text-amber-200 border border-saffron-500/40">
-                श्री रेणुकामाता प्रसन्न • गोत्र: कश्यप ऋषी
-              </span>
-              <span class="hidden sm:inline-block text-xs text-amber-200/80">
-                राजपूत • मंडलोई • पाटील
-              </span>
-            </div>
-            <h1 class="font-serifMarathi text-lg sm:text-2xl md:text-[26px] font-bold text-white leading-snug mt-0.5">
-              क्षत्रिय राजपूत वंश (अत्तरसाठे) कुळाचा अधिकृत कुळवृत्तांत
-            </h1>
-            <p class="text-xs text-amber-200/85 hidden sm:block">
-              Kshatriya Rajput Aattarsathe Vanshavali • सुमेरगड ते बोरसर, महलगुराडा, दापोरा व मायसांगवी
-            </p>
-          </div>
-        </div>
+  <!-- Top Heritage Header -->
+  <header class="text-amber-50 shadow-lg relative z-30" style="background:#D14322;">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
+      <h1 class="font-devanagari text-xl sm:text-2xl md:text-[30px] font-extrabold text-center leading-snug mb-7">
+        क्षत्रिय राजपूत (अत्तरसाठे-पाटील) कुळाचा अधिकृत कुळवृत्तांत
+      </h1>
+      <ul class="font-devanagari text-sm sm:text-base md:text-lg font-bold leading-relaxed list-disc pl-8 space-y-0.5">
+        <li>गोत्र: कश्यप ऋषी.</li>
+        <li>कुळ : अत्तरसाठे</li>
+        <li>कुलदेवी: श्री रेणुका माता माहुरगड</li>
+        <li>कुलदैवत: शिवशंकर</li>
+        <li>स्थलांतराचा मार्ग: सुमेरगड → तेल्हारगड → मांडवगड → संधावटीगड → धाळनेर → देव्हारी → सारोळा → बोरसर → महलगुराडा<br class="hidden sm:block"> → खिरवड → दापोरा → मायसांगवी → भटखेडा → उटखेडा</li>
+      </ul>
 
-        <!-- Action Buttons -->
-        <div class="flex flex-wrap items-center gap-2">
-          <button onclick="openHeritageModal()"
-            class="px-3 py-2 rounded-xl bg-saffron-600 hover:bg-saffron-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
-            <span>📜</span>
-            <span>कुळाची माहिती (Heritage)</span>
-          </button>
-
-          <button onclick="exportDataJSON()" title="Download JSON Backup"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
-            <span>⬇️</span>
-            <span class="hidden sm:inline">बॅकअप (Export)</span>
-          </button>
-
-          <button id="saveFileBtn" onclick="saveUpdatedFile()"
-            title="सध्याची यादी (हटवलेल्या नोंदींसह) कायमची नवीन HTML फाईलमध्ये जतन करा"
-            class="px-3 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer"
-            style="background:#047857">
-            <span>💾</span>
-            <span id="fileSaveLabel">फाईल जतन करा</span>
-          </button>
-
-          <label title="Import JSON Backup"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
-            <span>⬆️</span>
-            <span class="hidden sm:inline">Import</span>
-            <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="importDataJSON(event)" />
-          </label>
-
-          <button onclick="exportExcel()" title="Excel (.xlsx) फाईलमध्ये एक्सपोर्ट करा"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
-            <span>📊</span>
-            <span class="hidden sm:inline">Excel Export</span>
-          </button>
-
-          <label title="Excel (.xlsx) फाईलमधून इम्पोर्ट करा"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
-            <span>📥</span>
-            <span class="hidden sm:inline">Excel Import</span>
-            <input type="file" id="importExcelInput" accept=".xlsx" class="hidden" onchange="importExcel(event)" />
-          </label>
-
-          <button onclick="exportWord()" title="Word (.docx) फाईलमध्ये एक्सपोर्ट करा"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
-            <span>📝</span>
-            <span class="hidden sm:inline">Word Export</span>
-          </button>
-
-          <label title="Word (.docx) फाईलमधून इम्पोर्ट करा"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 border border-amber-300/25 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
-            <span>📄</span>
-            <span class="hidden sm:inline">Word Import</span>
-            <input type="file" id="importWordInput" accept=".docx" class="hidden" onchange="importWord(event)" />
-          </label>
-
-          <button onclick="confirmResetTree()" title="Reset to Original Document Data"
-            class="px-3 py-2 rounded-xl bg-maroon-950/70 hover:bg-maroon-950 text-amber-200/90 border border-amber-400/20 text-xs sm:text-sm font-medium transition flex items-center gap-1 cursor-pointer">
-            <span>↺</span>
-            <span class="hidden md:inline">मूळ कुळवृत्तांत</span>
-          </button>
-        </div>
+      <!-- Admin actions; visitor-facing family tree remains unchanged -->
+      <div class="flex flex-wrap items-center gap-2 mt-6" id="headerAdminActions">
+        <button onclick="openHeritageModal()" data-admin-only
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 cursor-pointer">
+          <span>📜</span><span>कुळाची माहिती (Heritage)</span>
+        </button>
+        <button onclick="exportDataJSON()" title="Download JSON Backup" data-admin-only
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <span>⬇️</span><span class="hidden sm:inline">बॅकअप (Export)</span>
+        </button>
+        <button id="saveFileBtn" onclick="saveUpdatedFile()" title="सध्याची यादी कायमची नवीन HTML फाईलमध्ये जतन करा"
+          class="px-3 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer" style="background:#047857">
+          <span>💾</span><span id="fileSaveLabel">फाईल जतन करा</span>
+        </button>
+        <label title="Import JSON Backup" data-admin-only
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <span>⬆️</span><span class="hidden sm:inline">Import</span>
+          <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="importDataJSON(event)" />
+        </label>
+        <button onclick="exportExcel()" title="Excel (.xlsx) फाईलमध्ये एक्सपोर्ट करा" data-admin-only
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <span>📊</span><span class="hidden sm:inline">Excel Export</span>
+        </button>
+        <label title="Excel (.xlsx) फाईलमधून इम्पोर्ट करा" data-admin-only
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <span>📥</span><span class="hidden sm:inline">Excel Import</span>
+          <input type="file" id="importExcelInput" accept=".xlsx" class="hidden" onchange="importExcel(event)" />
+        </label>
+        <button onclick="exportWord()" title="Word (.docx) फाईलमध्ये एक्सपोर्ट करा"
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <span>📝</span><span class="hidden sm:inline">Word Export</span>
+        </button>
+        <label title="Word (.docx) फाईलमधून इम्पोर्ट करा"
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <span>📄</span><span class="hidden sm:inline">Word Import</span>
+          <input type="file" id="importWordInput" accept=".docx" class="hidden" onchange="importWord(event)" />
+        </label>
+        <button onclick="confirmResetTree()" title="Reset to Original Document Data"
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-amber-100/30 text-xs sm:text-sm font-medium transition flex items-center gap-1 cursor-pointer">
+          <span>↺</span><span class="hidden md:inline">मूळ कुळवृत्तांत</span>
+        </button>
       </div>
     </div>
   </header>
@@ -8221,6 +8183,9 @@
     });
   </script>
   <style id="admin-style">
+    /* Heritage, backup and Excel tools are admin-only */
+    body:not([data-admin="1"]) [data-admin-only] { display: none !important; }
+
     /* Visitors (not logged in) cannot see import / save / reset / add / edit / delete controls */
     body:not([data-admin="1"]) #saveFileBtn,
     body:not([data-admin="1"]) label:has(input[type="file"]),
@@ -8541,7 +8506,7 @@
       }
 
       /* ================== 6. GUARDS (visitors are blocked in the page code too) ================== */
-      ['importDataJSON', 'importExcel', 'importWord', 'confirmResetTree', 'saveUpdatedFile',
+      ['importDataJSON', 'importExcel', 'importWord', 'exportDataJSON', 'exportExcel', 'openHeritageModal', 'confirmResetTree', 'saveUpdatedFile',
         'confirmDeletePerson', 'openAddChildForm', 'createNewChild', 'saveEditedPerson', 'quickAddSpouse'
       ].forEach(function (name) {
         const original = window[name];
